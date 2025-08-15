@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Will Play — Jogo da Velha para 3 Jogadores</title>
+  <style>
+    :root {
+      --bg: #0f1220;
+      --panel: #151935;
+      --accent: #5ee1ff;
+      --win: #8aff80;
+      --text: #e9eef5;
+      --muted: #9aa3b2;
+      --grid: #2a325d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; background: radial-gradient(1200px 800px at 10% -10%, #1a1f40 0, var(--bg) 60%); color: var(--text); }
+    .wrap { max-width: 1100px; margin: 24px auto; padding: 16px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    h1 { font-size: clamp(24px, 4vw, 34px); margin: 0; letter-spacing: .5px; }
+    .subtitle { color: var(--muted); font-size: 14px; }
+    .panel { background: linear-gradient(180deg, #171c3d, var(--panel)); border: 1px solid #2a315a; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04); border-radius: 16px; padding: 14px; }
+
+    .layout { display:grid; grid-template-columns: 320px 1fr; gap:16px; }
+    @media (max-width: 900px){ .layout { grid-template-columns: 1fr; } }
+
+    /* Sidebar */
+    .controls { display: grid; gap: 12px; align-content:start; }
+    .row { display:flex; align-items:center; gap:8px; }
+    label { font-size: 12px; color: var(--muted); }
+    input[type="text"] { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #2c3564; background:#0f1431; color:var(--text); outline: none; }
+    .btn { appearance:none; border: 1px solid #32407d; background: #0f1431; color: var(--text); padding: 10px 12px; border-radius: 10px; cursor: pointer; transition: .15s ease; font-weight: 600; }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.06); }
+    .btn.primary { background: linear-gradient(180deg,#2a51ff,#1b38c9); border-color:#1b38c9; }
+    .btn.ghost { background: transparent; }
+    .small { font-size: 12px; color: var(--muted); }
+    .badges { display:flex; gap:6px; flex-wrap:wrap; }
+    .badge { padding: 6px 8px; border-radius: 8px; background:#0f1431; border:1px solid #2c3564; font-size:12px; color:var(--muted); }
+
+    /* Board */
+    .boardBox { display:grid; gap: 14px; }
+    .board { --n: 5; display:grid; grid-template-columns: repeat(var(--n), 1fr); aspect-ratio: 1/1; border-radius: 16px; overflow: clip; border: 1px solid #2a315a; background: radial-gradient(1200px 800px at 10% -10%, #1a1f40 0, #111633 60%); }
+    .cell { display:grid; place-items:center; font-weight: 900; font-size: clamp(24px, 9vw, 54px); border: 1px solid var(--grid); color: #c7d2ff; user-select:none; cursor: pointer; transition: background .15s ease, color .15s ease; }
+    .cell:hover { background: rgba(255,255,255,.04); }
+    .cell.filled { cursor: not-allowed; color:#FFD900; }
+    .cell.win { background: linear-gradient(180deg, rgba(138,255,128,.2), rgba(138,255,128,.05)); color: #d6ffe0; }
+
+    .turn { font-weight: 700; font-size: 16px; }
+    .legend { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .chip { padding: 6px 8px; border-radius: 8px; border:1px solid #2c3564; background:#0f1431; }
+    .chip .sym { font-weight:900; margin-right:6px; }
+
+    .status { padding: 10px 12px; border-radius: 10px; border:1px solid #2a315a; background: rgba(94,225,255,.06); }
+    .status.win { background: rgba(138,255,128,.08); border-color:#3b6b45; }
+
+    .history { display:flex; gap:10px; flex-wrap:wrap; }
+    .pill { padding: 6px 10px; background:#0d112b; border:1px solid #2c3564; border-radius: 999px; font-size:12px; color:#c0c7da; }
+    .footer { text-align:center; color:var(--muted); font-size:12px; margin-top:12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Will Play <span class="subtitle">— jogo da velha para 3 jogadores (5×5)</span></h1>
+        <div class="subtitle">Vitórias: <strong>4 em linha</strong> ou <strong>Fechar o WILL</strong> (W-I-L-L ou L-L-I-W em qualquer direção).</div>
+      </div>
+      <div class="badges">
+        <div class="badge">Simbolos: J1=W · J2=I · J3=L</div>
+        <div class="badge">Início alternado</div>
+        <div class="badge">Desfazer e Reiniciar</div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- Sidebar / Controls -->
+      <aside class="panel controls" aria-label="Controles do jogo">
+        <div class="turn" id="turnText">Vez de: —</div>
+
+        <div class="row">
+          <button class="btn primary" id="btnNew">Novo jogo</button>
+          <button class="btn" id="btnRotate">Alternar jogador inicial</button>
+          <button class="btn ghost" id="btnUndo">Desfazer</button>
+        </div>
+
+        <div class="panel" style="padding:10px;">
+          <div class="legend">
+            <span class="chip"><span class="sym">W</span> Jogador 1</span>
+            <span class="chip"><span class="sym">I</span> Jogador 2</span>
+            <span class="chip"><span class="sym">L</span> Jogador 3</span>
+          </div>
+        </div>
+
+        <div class="status" id="statusBox">Sem vencedor. Complete 4 em linha ou feche o WILL.</div>
+
+        <div class="panel" style="padding:10px;">
+          <div class="small" style="margin-bottom:6px;">Histórico (jogadas mais recentes):</div>
+          <div class="history" id="history"></div>
+        </div>
+
+        <div class="footer">Will Play © Você. Sem bibliotecas, só HTML+CSS+JS.</div>
+      </aside>
+
+      <!-- Board -->
+      <main class="panel boardBox">
+        <div id="board" class="board" role="grid" aria-label="Tabuleiro 5 por 5"></div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    // ========= Configuração =========
+    const N = 5; // dimensão do tabuleiro 5x5
+    const PLAYERS = [
+      { id: 0, symbol: 'W', name: 'Jogador 1' },
+      { id: 1, symbol: 'I', name: 'Jogador 2' },
+      { id: 2, symbol: 'L', name: 'Jogador 3' },
+    ];
+
+    // Sequências válidas para "Fechar o Will" em qualquer direção
+    const WILL = ['W','I','L','L'];
+    const REV  = [...WILL].reverse(); // L L I W (equilibra a condição)
+
+    // ========= Estado =========
+    let board = createMatrix(N, N, '');
+    let moveHistory = []; // {r,c,playerIndex}
+    let startingIndex = 0; // alterna entre partidas
+    let turnIndex = startingIndex; // índice de quem joga agora
+    let winner = null; // { type: '4inline'|'WILL', playerIndex, line: [[r,c]...] }
+
+    // ========= Util =========
+    function createMatrix(rows, cols, fill='') {
+      return Array.from({length: rows}, () => Array.from({length: cols}, () => fill));
+    }
+    function inBounds(r,c){ return r>=0 && r<N && c>=0 && c<N; }
+
+    // ========= Render =========
+    const boardEl = document.getElementById('board');
+    const turnText = document.getElementById('turnText');
+    const statusBox = document.getElementById('statusBox');
+    const histEl = document.getElementById('history');
+
+    function drawBoard(){
+      boardEl.innerHTML = '';
+      boardEl.style.setProperty('--n', N);
+      for(let r=0;r<N;r++){
+        for(let c=0;c<N;c++){
+          const cell = document.createElement('button');
+          cell.className = 'cell' + (board[r][c] ? ' filled' : '');
+          cell.setAttribute('role','gridcell');
+          cell.dataset.r = r; cell.dataset.c = c;
+          cell.textContent = board[r][c] || '';
+          cell.addEventListener('click', onCellClick);
+          boardEl.appendChild(cell);
+        }
+      }
+      updateTurnUI();
+      highlightWinningLine();
+    }
+
+    function updateTurnUI(){
+      if(winner){
+        const who = PLAYERS[winner.playerIndex];
+        const mode = winner.type === 'WILL' ? 'Fechou o WILL' : '4 em linha';
+        turnText.textContent = `Vitória de: ${who.symbol} (${who.name})`;
+        statusBox.classList.add('win');
+        statusBox.textContent = `Fim de jogo: ${who.symbol} venceu por ${mode}.`;
+      } else {
+        const who = PLAYERS[turnIndex];
+        turnText.textContent = `Vez de: ${who.symbol} (${who.name})`;
+        statusBox.classList.remove('win');
+        statusBox.textContent = `Sem vencedor. Complete 4 em linha ou feche o WILL.`;
+      }
+      drawHistory();
+    }
+
+    function drawHistory(){
+      histEl.innerHTML = '';
+      const last = moveHistory.slice(-8).reverse();
+      for(const m of last){
+        const s = document.createElement('span');
+        s.className = 'pill';
+        const p = PLAYERS[m.playerIndex];
+        s.textContent = `${p.symbol} → (${m.r+1},${m.c+1})`;
+        histEl.appendChild(s);
+      }
+    }
+
+    function highlightWinningLine(){
+      const cells = boardEl.querySelectorAll('.cell');
+      cells.forEach(c=>c.classList.remove('win'));
+      if(!winner || !winner.line) return;
+      for(const [r,c] of winner.line){
+        const idx = r*N + c;
+        const el = cells[idx];
+        if(el) el.classList.add('win');
+      }
+    }
+
+    // ========= Lógica =========
+    function onCellClick(e){
+      if(winner) return; // jogo finalizado
+      const r = +e.currentTarget.dataset.r;
+      const c = +e.currentTarget.dataset.c;
+      if(board[r][c]) return; // já preenchido
+
+      const current = turnIndex;
+      const symbol = PLAYERS[current].symbol;
+      board[r][c] = symbol;
+      moveHistory.push({r,c,playerIndex: current});
+
+      // Checar vitórias: 4 em linha OU WILL/LLIW que inclua a jogada atual
+      const will = checkWillAround(r,c);
+      const four = checkFourInLine(symbol, r, c);
+
+      if(will){
+        winner = { type: 'WILL', playerIndex: current, line: will };
+      } else if(four){
+        winner = { type: '4inline', playerIndex: current, line: four };
+      }
+
+      if(!winner && isBoardFull()){
+        statusBox.textContent = 'Empate! Tabuleiro cheio.';
+      }
+
+      // Próximo jogador
+      if(!winner){
+        turnIndex = (turnIndex + 1) % PLAYERS.length;
+      }
+
+      drawBoard();
+    }
+
+    function isBoardFull(){
+      for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(!board[r][c]) return false;
+      return true;
+    }
+
+    // Verifica 4 em linha do símbolo; retorna linha vencedora se existir que inclua (r,c)
+    function checkFourInLine(symbol, r, c){
+      const dirs = [[0,1],[1,0],[1,1],[1,-1]]; // →, ↓, ↘, ↙
+      for(const [dr,dc] of dirs){
+        let count = 1;
+        const line = [[r,c]];
+        // vai para trás
+        let rr=r-dr, cc=c-dc;
+        while(inBounds(rr,cc) && board[rr][cc]===symbol){ line.unshift([rr,cc]); count++; rr-=dr; cc-=dc; }
+        // vai para frente
+        rr=r+dr; cc=c+dc;
+        while(inBounds(rr,cc) && board[rr][cc]===symbol){ line.push([rr,cc]); count++; rr+=dr; cc+=dc; }
+        if(count>=4){
+          // recorta exatamente 4 que incluam (r,c)
+          // encontra uma janela de tamanho 4 dentro de 'line'
+          for(let i=0;i<=line.length-4;i++){
+            const slice = line.slice(i,i+4);
+            if(slice.some(([rr,cc])=>rr===r && cc===c)) return slice;
+          }
+          return line.slice(0,4);
+        }
+      }
+      return null;
+    }
+
+    // Verifica WILL ou LLIW em janelas de 4 que incluam (r,c).
+    function checkWillAround(r,c){
+      const dirs = [[0,1],[1,0],[1,1],[1,-1]]; // →, ↓, ↘, ↙
+      const patterns = [WILL, REV];
+      for(const [dr,dc] of dirs){
+        // Gerar todas as janelas de 4 posições que incluam (r,c)
+        for(let offset=-3; offset<=0; offset++){
+          const line=[]; let includes=false;
+          for(let k=0;k<4;k++){
+            const rr = r + (offset+k)*dr;
+            const cc = c + (offset+k)*dc;
+            if(!inBounds(rr,cc)){ includes=false; break; }
+            line.push([rr,cc]);
+            if(rr===r && cc===c) includes=true;
+          }
+          if(!includes || line.length<4) continue;
+          const values = line.map(([rr,cc]) => board[rr][cc] || '#');
+          if(arrEq(values, WILL) || arrEq(values, REV)) return line;
+        }
+      }
+      return null;
+    }
+
+    function arrEq(a,b){ if(a.length!==b.length) return false; for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return false; return true; }
+
+    // ========= Controles =========
+    document.getElementById('btnNew').addEventListener('click', () => {
+      board = createMatrix(N,N,'');
+      moveHistory = [];
+      winner = null;
+      turnIndex = startingIndex;
+      drawBoard();
+    });
+
+    document.getElementById('btnRotate').addEventListener('click', () => {
+      startingIndex = (startingIndex + 1) % PLAYERS.length;
+      board = createMatrix(N,N,'');
+      moveHistory = [];
+      winner = null;
+      turnIndex = startingIndex;
+      drawBoard();
+    });
+
+    document.getElementById('btnUndo').addEventListener('click', () => {
+      if(moveHistory.length===0) return;
+      if(winner) winner = null;
+      const last = moveHistory.pop();
+      board[last.r][last.c] = '';
+      // volta a vez para quem jogou por último
+      turnIndex = last.playerIndex;
+      drawBoard();
+    });
+
+    // ========= Inicialização =========
+    drawBoard();
+  </script>
+</body>
+</html>
